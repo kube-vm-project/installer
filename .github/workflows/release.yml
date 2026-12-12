@@ -9,6 +9,14 @@ on:
         description: kube-vm-project/kube-vm branch, tag or SHA (defaults to KUBE_VM_REF variable or main)
         required: false
         type: string
+      kube_vm_builder_ref:
+        description: kube-vm-project/kube-vm-builder branch, tag or SHA (defaults to KUBE_VM_BUILDER_REF variable or main)
+        required: false
+        type: string
+      kube_vm_switch_ref:
+        description: kube-vm-project/kube-vm-switch branch, tag or SHA (defaults to KUBE_VM_SWITCH_REF variable or main)
+        required: false
+        type: string
       kube_vm_init_ref:
         description: kube-vm-project/kube-vm-init branch, tag or SHA (defaults to KUBE_VM_INIT_REF variable or main)
         required: false
@@ -27,10 +35,15 @@ concurrency:
 
 env:
   KUBE_VM_REPO: kube-vm-project/kube-vm
+  KUBE_VM_BUILDER_REPO: kube-vm-project/kube-vm-builder
+  KUBE_VM_SWITCH_REPO: kube-vm-project/kube-vm-switch
   KUBE_VM_INIT_REPO: kube-vm-project/kube-vm-init
   KUBE_VM_REF: ${{ inputs.kube_vm_ref || vars.KUBE_VM_REF || 'main' }}
+  KUBE_VM_BUILDER_REF: ${{ inputs.kube_vm_builder_ref || vars.KUBE_VM_BUILDER_REF || 'main' }}
+  KUBE_VM_SWITCH_REF: ${{ inputs.kube_vm_switch_ref || vars.KUBE_VM_SWITCH_REF || 'main' }}
   KUBE_VM_INIT_REF: ${{ inputs.kube_vm_init_ref || vars.KUBE_VM_INIT_REF || 'main' }}
   KERNEL_VERSION: ${{ inputs.kernel_version || vars.KERNEL_VERSION || '7.3.6' }}
+  NFPM_VERSION: v2.49.2
 
 jobs:
   kube-vm:
@@ -43,7 +56,7 @@ jobs:
           TOKEN: ${{ secrets.KUBE_VM_PROJECT_TOKEN }}
         run: |
           if [ -z "$TOKEN" ]; then
-            echo "::error::Set the KUBE_VM_PROJECT_TOKEN secret to a token with read access to $KUBE_VM_REPO and $KUBE_VM_INIT_REPO"
+            echo "::error::Set the KUBE_VM_PROJECT_TOKEN secret to a token with read access to $KUBE_VM_REPO, $KUBE_VM_BUILDER_REPO, $KUBE_VM_SWITCH_REPO and $KUBE_VM_INIT_REPO"
             exit 1
           fi
 
@@ -62,7 +75,7 @@ jobs:
           go-version-file: kube-vm/go.mod
           cache-dependency-path: kube-vm/go.sum
 
-      - name: Build kube-vm, kubevmctl and kube-vm-builder
+      - name: Build kube-vm and kubevmctl
         working-directory: kube-vm
         env:
           GOOS: linux
@@ -72,20 +85,117 @@ jobs:
           GIT_CONFIG_COUNT: "1"
           GIT_CONFIG_KEY_0: url.https://x-access-token:${{ secrets.KUBE_VM_PROJECT_TOKEN }}@github.com/kube-vm-project/.insteadOf
           GIT_CONFIG_VALUE_0: https://github.com/kube-vm-project/
+        run: make build LDFLAGS="-s -w"
+
+      - name: Stage component
         run: |
-          make build build-builder LDFLAGS="-s -w"
-          echo "kube-vm $KUBE_VM_REPO@$(git rev-parse HEAD)" > bin/SOURCES
+          install -D -m 0755 -t out/bin kube-vm/bin/kube-vm kube-vm/bin/kubevmctl
+          install -D -m 0644 -t out/systemd kube-vm/deploy/systemd/kube-vm.service kube-vm/deploy/systemd/kube-vm.target
+          echo "kube-vm $KUBE_VM_REPO@$(git -C kube-vm rev-parse HEAD)" > out/SOURCES
 
       - name: Upload kube-vm build
         uses: actions/upload-artifact@v4
         with:
           name: kube-vm
-          path: |
-            kube-vm/bin/kube-vm
-            kube-vm/bin/kubevmctl
-            kube-vm/bin/kube-vm-builder
-            kube-vm/bin/SOURCES
-            kube-vm/deploy/systemd/
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  kube-vm-builder:
+    name: Build kube-vm-builder (linux/amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out kube-vm-builder
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.KUBE_VM_BUILDER_REPO }}
+          ref: ${{ env.KUBE_VM_BUILDER_REF }}
+          token: ${{ secrets.KUBE_VM_PROJECT_TOKEN }}
+          path: kube-vm-builder
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: kube-vm-builder/go.mod
+          cache-dependency-path: kube-vm-builder/go.sum
+
+      - name: Build kube-vm-builder
+        working-directory: kube-vm-builder
+        env:
+          GOOS: linux
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+          GOPRIVATE: github.com/kube-vm-project/*
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ secrets.KUBE_VM_PROJECT_TOKEN }}@github.com/kube-vm-project/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/kube-vm-project/
+        run: make build LDFLAGS="-s -w"
+
+      - name: Stage component
+        run: |
+          install -D -m 0755 -t out/bin kube-vm-builder/bin/kube-vm-builder
+          install -D -m 0644 -t out/systemd kube-vm-builder/deploy/systemd/kube-vm-builder.service
+          echo "kube-vm-builder $KUBE_VM_BUILDER_REPO@$(git -C kube-vm-builder rev-parse HEAD)" > out/SOURCES
+
+      - name: Upload kube-vm-builder build
+        uses: actions/upload-artifact@v4
+        with:
+          name: kube-vm-builder
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  kube-vm-switch:
+    name: Build kube-vm-switch (linux/amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out kube-vm-switch
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.KUBE_VM_SWITCH_REPO }}
+          ref: ${{ env.KUBE_VM_SWITCH_REF }}
+          token: ${{ secrets.KUBE_VM_PROJECT_TOKEN }}
+          path: kube-vm-switch
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: kube-vm-switch/go.mod
+          cache-dependency-path: kube-vm-switch/go.sum
+
+      - name: Install BPF toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang linux-libc-dev
+
+      - name: Build kube-vm-switchd, kube-vm-switchctl and the BPF object
+        working-directory: kube-vm-switch
+        env:
+          GOOS: linux
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+          GOPRIVATE: github.com/kube-vm-project/*
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ secrets.KUBE_VM_PROJECT_TOKEN }}@github.com/kube-vm-project/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/kube-vm-project/
+        run: make all
+
+      - name: Stage component
+        run: |
+          install -D -m 0755 -t out/bin kube-vm-switch/bin/kube-vm-switchd kube-vm-switch/bin/kube-vm-switchctl
+          install -D -m 0644 -t out/lib/kube-vm-switch kube-vm-switch/build/switch.bpf.o
+          install -D -m 0644 -t out/systemd kube-vm-switch/deploy/kube-vm-switch.service
+          echo "kube-vm-switch $KUBE_VM_SWITCH_REPO@$(git -C kube-vm-switch rev-parse HEAD)" > out/SOURCES
+
+      - name: Upload kube-vm-switch build
+        uses: actions/upload-artifact@v4
+        with:
+          name: kube-vm-switch
+          path: out/
           if-no-files-found: error
           retention-days: 7
 
@@ -99,7 +209,7 @@ jobs:
           TOKEN: ${{ secrets.KUBE_VM_PROJECT_TOKEN }}
         run: |
           if [ -z "$TOKEN" ]; then
-            echo "::error::Set the KUBE_VM_PROJECT_TOKEN secret to a token with read access to $KUBE_VM_REPO and $KUBE_VM_INIT_REPO"
+            echo "::error::Set the KUBE_VM_PROJECT_TOKEN secret to a token with read access to $KUBE_VM_REPO, $KUBE_VM_BUILDER_REPO, $KUBE_VM_SWITCH_REPO and $KUBE_VM_INIT_REPO"
             exit 1
           fi
 
@@ -139,8 +249,8 @@ jobs:
           retention-days: 7
 
   package:
-    name: Package and test installer bundle
-    needs: [kube-vm, kube-vm-init]
+    name: Package and test installer bundle, .deb and .rpm
+    needs: [kube-vm, kube-vm-builder, kube-vm-switch, kube-vm-init]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -149,19 +259,23 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download kube-vm build
+      - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
-          name: kube-vm
-          path: artifacts/kube-vm
+          path: artifacts
 
-      - name: Download kube-vm-init assets
-        uses: actions/download-artifact@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
         with:
-          name: kube-vm-init
-          path: artifacts/kube-vm-init
+          go-version: stable
+          cache: false
 
-      - name: Package bundle
+      - name: Install nfpm
+        run: |
+          go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Package bundle, .deb and .rpm
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
@@ -171,28 +285,53 @@ jobs:
           else
             version="dev-${GITHUB_SHA::7}-${GITHUB_RUN_NUMBER}"
           fi
-          cat artifacts/kube-vm/bin/SOURCES artifacts/kube-vm-init/SOURCES > SOURCES
+          cat artifacts/kube-vm/SOURCES artifacts/kube-vm-builder/SOURCES \
+            artifacts/kube-vm-switch/SOURCES artifacts/kube-vm-init/SOURCES > SOURCES
           bash scripts/package-bundle.sh \
             --version "$version" \
-            --kube-vm-bin artifacts/kube-vm/bin \
-            --systemd artifacts/kube-vm/deploy/systemd \
+            --component artifacts/kube-vm \
+            --component artifacts/kube-vm-builder \
+            --component artifacts/kube-vm-switch \
             --init-assets artifacts/kube-vm-init \
             --manifest SOURCES \
             --out dist
+          bash scripts/package-native.sh --bundle dist/kube-vm-installer-linux-amd64.tar.gz --out dist
           cp install.sh dist/install.sh
 
-      - name: Smoke test installation
+      - name: Smoke test install.sh install, upgrade and uninstall
         run: |
           sudo bash install.sh --bundle dist/kube-vm-installer-linux-amd64.tar.gz --no-start
           /usr/local/bin/kube-vm --help >/dev/null
           /usr/local/bin/kubevmctl --help >/dev/null
           /usr/local/bin/kube-vm-builder --help >/dev/null
+          test -x /usr/local/bin/kube-vm-switchd
+          test -x /usr/local/bin/kube-vm-switchctl
+          test -f /usr/local/lib/kube-vm-switch/switch.bpf.o
           sudo test -f /etc/kube-vm/config.json
           sudo test -f "/var/lib/kube-vm/kernels/linux-$KERNEL_VERSION-amd64"
           sudo test -f /var/lib/kube-vm/ramdisks/initramfs.cpio.gz
-          systemctl cat kube-vm.service kube-vm-builder.service kube-vm.target >/dev/null
+          systemctl cat kube-vm.service kube-vm-builder.service kube-vm-switch.service kube-vm.target >/dev/null
+          sudo bash install.sh --bundle dist/kube-vm-installer-linux-amd64.tar.gz --upgrade --force --no-start
+          sudo bash /usr/local/share/kube-vm-installer/install.sh --uninstall --purge
+          test ! -e /usr/local/bin/kube-vm
+          sudo test ! -e /etc/kube-vm
 
-      - name: Upload installer bundle
+      - name: Smoke test .deb install, reinstall and purge
+        run: |
+          sudo KUBE_VM_NO_START=1 apt-get install -y ./dist/kube-vm-linux-amd64.deb
+          /usr/bin/kube-vm --help >/dev/null
+          /usr/bin/kubevmctl --help >/dev/null
+          /usr/bin/kube-vm-builder --help >/dev/null
+          test -x /usr/bin/kube-vm-switchd
+          test -f /usr/lib/kube-vm-switch/switch.bpf.o
+          sudo test -f /etc/kube-vm/config.json
+          systemctl cat kube-vm.service kube-vm-builder.service kube-vm-switch.service kube-vm.target >/dev/null
+          sudo KUBE_VM_NO_START=1 apt-get install -y --reinstall ./dist/kube-vm-linux-amd64.deb
+          sudo apt-get purge -y kube-vm
+          test ! -e /usr/bin/kube-vm
+          sudo test ! -e /etc/kube-vm
+
+      - name: Upload installer bundle and packages
         uses: actions/upload-artifact@v4
         with:
           name: kube-vm-installer-linux-amd64
@@ -210,7 +349,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download installer bundle
+      - name: Download installer bundle and packages
         uses: actions/download-artifact@v4
         with:
           name: kube-vm-installer-linux-amd64
@@ -223,11 +362,16 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           cd dist
-          sha256sum --check kube-vm-installer-linux-amd64.tar.gz.sha256
+          sha256sum --check kube-vm-installer-linux-amd64.tar.gz.sha256 \
+            kube-vm-linux-amd64.deb.sha256 kube-vm-linux-amd64.rpm.sha256
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag
           fi
           gh release upload "$TAG" \
             kube-vm-installer-linux-amd64.tar.gz \
             kube-vm-installer-linux-amd64.tar.gz.sha256 \
+            kube-vm-linux-amd64.deb \
+            kube-vm-linux-amd64.deb.sha256 \
+            kube-vm-linux-amd64.rpm \
+            kube-vm-linux-amd64.rpm.sha256 \
             install.sh --clobber
