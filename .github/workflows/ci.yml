@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: Lint and test installer scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: ShellCheck
+        run: shellcheck install.sh scripts/*.sh tests/*.sh
+
+      - name: Installer tests
+        run: bash tests/install_test.sh
