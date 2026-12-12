@@ -228,10 +228,11 @@ access token (or GitHub App token) with **Contents: read** access to
 other private `kube-vm-project` Go modules they depend on). The default
 `GITHUB_TOKEN` cannot read other private repositories.
 
-Optional repository variables choose what is built: `KUBE_VM_REF`,
-`KUBE_VM_BUILDER_REF`, `KUBE_VM_SWITCH_REF` and `KUBE_VM_INIT_REF` (each
-defaulting to `main`), and `KERNEL_VERSION` (default `7.3.6`). Manual runs can
-override each of them.
+Optional repository variables choose what is built. `KUBE_VM_REF`,
+`KUBE_VM_BUILDER_REF` and `KUBE_VM_INIT_REF` default to `main`.
+`KUBE_VM_SWITCH_REF` defaults to the `kube-vm-switch` repository's default
+branch. `KERNEL_VERSION` defaults to `7.3.6`. Manual runs can override each
+of these variables.
 
 To publish a release, push a tag:
 

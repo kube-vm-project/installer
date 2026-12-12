@@ -14,7 +14,7 @@ on:
         required: false
         type: string
       kube_vm_switch_ref:
-        description: kube-vm-project/kube-vm-switch branch, tag or SHA (defaults to KUBE_VM_SWITCH_REF variable or main)
+        description: kube-vm-project/kube-vm-switch branch, tag or SHA (defaults to KUBE_VM_SWITCH_REF variable or the switch repository's default branch)
         required: false
         type: string
       kube_vm_init_ref:
@@ -40,7 +40,7 @@ env:
   KUBE_VM_INIT_REPO: kube-vm-project/kube-vm-init
   KUBE_VM_REF: ${{ inputs.kube_vm_ref || vars.KUBE_VM_REF || 'main' }}
   KUBE_VM_BUILDER_REF: ${{ inputs.kube_vm_builder_ref || vars.KUBE_VM_BUILDER_REF || 'main' }}
-  KUBE_VM_SWITCH_REF: ${{ inputs.kube_vm_switch_ref || vars.KUBE_VM_SWITCH_REF || 'main' }}
+  KUBE_VM_SWITCH_REF: ${{ inputs.kube_vm_switch_ref || vars.KUBE_VM_SWITCH_REF }}
   KUBE_VM_INIT_REF: ${{ inputs.kube_vm_init_ref || vars.KUBE_VM_INIT_REF || 'main' }}
   KERNEL_VERSION: ${{ inputs.kernel_version || vars.KERNEL_VERSION || '7.3.6' }}
   NFPM_VERSION: v2.49.2
