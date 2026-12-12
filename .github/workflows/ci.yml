@@ -12,14 +12,33 @@ jobs:
   installer:
     name: Lint and test installer scripts
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      NFPM_VERSION: v2.49.2
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
       - name: ShellCheck
-        run: shellcheck install.sh scripts/*.sh tests/*.sh
+        run: shellcheck install.sh scripts/*.sh scripts/packaging/*.sh tests/*.sh
 
       - name: Installer tests
         run: bash tests/install_test.sh
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Install nfpm
+        run: |
+          go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Package tests (build, then install/upgrade/remove in Debian and Fedora containers)
+        env:
+          KUBE_VM_REQUIRE_NFPM: "1"
+          KUBE_VM_PACKAGE_E2E: "1"
+        run: bash tests/package_test.sh
