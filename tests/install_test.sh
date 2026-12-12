@@ -47,6 +47,7 @@ done
 [[ -f "$root/var/lib/kube-vm/ramdisks/initramfs-busybox.cpio.gz" ]] || fail "ramdisk not installed"
 [[ "$(stat -c %a "$root/var/lib/kube-vm/kernels")" == 700 ]] || fail "kernels dir not private"
 grep -q 'ExecStart=/usr/local/bin/kube-vm ' "$root/etc/systemd/system/kube-vm.service" || fail "unit changed unexpectedly"
+# shellcheck disable=SC2016 # ${UPLINK} is expanded by systemd, not the shell
 grep -qx 'ExecStart=/usr/local/bin/kube-vm-switchd --uplink ${UPLINK} --manage-promisc' \
     "$root/etc/systemd/system/kube-vm-switch.service" || fail "switch unit changed unexpectedly"
 [[ "$(receipt_version "$root")" == v0.1.0 ]] || fail "receipt not written"
