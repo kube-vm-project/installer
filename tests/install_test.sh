@@ -14,6 +14,9 @@ bundle1="$tmp/v1/kube-vm-installer-linux-amd64.tar.gz"
 bundle2="$tmp/v2/kube-vm-installer-linux-amd64.tar.gz"
 [[ -f "$bundle1" && -f "$bundle1.sha256" ]] || fail "bundle not produced"
 contents=$(tar -tzf "$bundle1")
+if grep -q 'shirudo-runtime.tar.gz' <<< "$contents"; then
+    fail "separate Shirudo runtime included in bundle"
+fi
 for f in install.sh bin/kube-vm-builder bin/kube-vm-switchd bin/kube-vm-switchctl \
     lib/kube-vm-switch/switch.bpf.o systemd/kube-vm-switch.service; do
     grep -qx "kube-vm-installer-linux-amd64/$f" <<< "$contents" || fail "$f not in bundle"
@@ -45,6 +48,8 @@ done
 [[ -x "$root/usr/local/share/kube-vm-installer/install.sh" ]] || fail "installer copy not installed"
 [[ -f "$root/var/lib/kube-vm/kernels/linux-7.3.6-amd64" ]] || fail "kernel not installed"
 [[ -f "$root/var/lib/kube-vm/ramdisks/initramfs-busybox.cpio.gz" ]] || fail "ramdisk not installed"
+[[ -s "$root/var/lib/kube-vm/kernels/linux-shirudo-amd64" ]] || fail "Shirudo kernel not installed"
+[[ -s "$root/var/lib/kube-vm/ramdisks/initramfs-shirudo.cpio.gz" ]] || fail "Shirudo ramdisk not installed"
 [[ "$(stat -c %a "$root/var/lib/kube-vm/kernels")" == 700 ]] || fail "kernels dir not private"
 grep -q 'ExecStart=/usr/local/bin/kube-vm ' "$root/etc/systemd/system/kube-vm.service" || fail "unit changed unexpectedly"
 # shellcheck disable=SC2016 # ${UPLINK} is expanded by systemd, not the shell
@@ -62,6 +67,7 @@ grep -q 'ExecStart=/opt/kube-vm/bin/kube-vm-builder ' "$root2/etc/systemd/system
 grep -q 'ExecStart=/opt/kube-vm/bin/kube-vm-switchd --bpf-object /opt/kube-vm/lib/kube-vm-switch/switch.bpf.o --uplink' \
     "$root2/etc/systemd/system/kube-vm-switch.service" || fail "switch unit not rewritten"
 [[ ! -e "$root2/var/lib/kube-vm/kernels" ]] || fail "--no-guest-assets ignored"
+[[ ! -e "$root2/var/lib/kube-vm/ramdisks" ]] || fail "--no-guest-assets installed ramdisks"
 pass "custom prefix and --no-guest-assets"
 
 # --upgrade keeps the recorded prefix and guest asset choice.
@@ -75,6 +81,8 @@ pass "upgrade reuses recorded settings"
 inst --bundle "$bundle2" --root "$root" --upgrade
 grep -q 'v0.2.0' "$root/usr/local/bin/kube-vm-switchd" || fail "binaries not upgraded"
 [[ -f "$root/var/lib/kube-vm/kernels/linux-7.4.0-amd64" ]] || fail "new kernel not installed"
+grep -q v0.2.0 "$root/var/lib/kube-vm/kernels/linux-shirudo-amd64" || fail "Shirudo kernel not upgraded"
+grep -q v0.2.0 "$root/var/lib/kube-vm/ramdisks/initramfs-shirudo.cpio.gz" || fail "Shirudo ramdisk not upgraded"
 [[ ! -e "$root/var/lib/kube-vm/kernels/linux-7.3.6-amd64" ]] || fail "obsolete kernel not removed"
 [[ "$(receipt_version "$root")" == v0.2.0 ]] || fail "receipt not updated"
 pass "upgrade"
@@ -102,7 +110,7 @@ echo disk > "$root/var/lib/kube-vm/vms/disk.img"
 inst --root "$root" --uninstall
 for f in usr/local/bin/kube-vm usr/local/bin/kube-vm-switchd usr/local/lib/kube-vm-switch \
     usr/local/share/kube-vm-installer etc/systemd/system/kube-vm-switch.service \
-    var/lib/kube-vm/kernels var/lib/kube-vm-installer; do
+    var/lib/kube-vm/kernels var/lib/kube-vm/ramdisks var/lib/kube-vm-installer; do
     [[ ! -e "$root/$f" ]] || fail "$f not removed by --uninstall"
 done
 [[ -f "$root/etc/kube-vm/config.json" && -f "$root/var/lib/kube-vm/vms/disk.img" ]] \

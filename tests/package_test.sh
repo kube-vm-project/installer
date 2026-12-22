@@ -38,7 +38,8 @@ if command -v dpkg-deb >/dev/null 2>&1; then
     listing=$(dpkg-deb -c "$deb")
     for f in ./usr/bin/kube-vm ./usr/bin/kubevmctl ./usr/bin/kube-vm-builder ./usr/bin/kube-vm-switchd \
         ./usr/bin/kube-vm-switchctl ./usr/lib/kube-vm-switch/switch.bpf.o \
-        ./usr/lib/systemd/system/kube-vm-switch.service ./var/lib/kube-vm/kernels/linux-7.3.6-amd64; do
+        ./usr/lib/systemd/system/kube-vm-switch.service ./var/lib/kube-vm/kernels/linux-7.3.6-amd64 \
+        ./var/lib/kube-vm/kernels/linux-shirudo-amd64 ./var/lib/kube-vm/ramdisks/initramfs-shirudo.cpio.gz; do
         grep -q " $f\$" <<< "$listing" || fail "$f missing from deb"
     done
     if grep -q -e kube-vm-installer -e '/usr/local' <<< "$listing"; then
@@ -68,13 +69,19 @@ $install_cmd /pkgs/v0.1.0/kube-vm-linux-amd64.$EXT
 test -x /usr/bin/kube-vm-switchd
 test -f /usr/lib/kube-vm-switch/switch.bpf.o
 test -f /var/lib/kube-vm/kernels/linux-7.3.6-amd64
+test -s /var/lib/kube-vm/kernels/linux-shirudo-amd64
+test -s /var/lib/kube-vm/ramdisks/initramfs-shirudo.cpio.gz
 test -f /etc/kube-vm/config.json
 if bash /pkgs/install.sh --uninstall 2>/dev/null; then echo "install.sh ignored package"; exit 1; fi
 $upgrade_cmd /pkgs/v0.2.0/kube-vm-linux-amd64.$EXT
 grep -q v0.2.0 /usr/bin/kubevmctl
 test -f /var/lib/kube-vm/kernels/linux-7.4.0-amd64
+grep -q v0.2.0 /var/lib/kube-vm/kernels/linux-shirudo-amd64
+grep -q v0.2.0 /var/lib/kube-vm/ramdisks/initramfs-shirudo.cpio.gz
 test ! -e /var/lib/kube-vm/kernels/linux-7.3.6-amd64
 $remove_cmd kube-vm
+test ! -e /var/lib/kube-vm/kernels/linux-shirudo-amd64
+test ! -e /var/lib/kube-vm/ramdisks/initramfs-shirudo.cpio.gz
 test ! -e /usr/bin/kube-vm
 test -f /etc/kube-vm/config.json
 '

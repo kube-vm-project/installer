@@ -22,7 +22,7 @@ on:
         required: false
         type: string
       kernel_version:
-        description: Stock kernel version for kube-vm-init (defaults to KERNEL_VERSION variable or 7.3.6)
+        description: Stock kernel version for kube-vm-init (defaults to KERNEL_VERSION variable or 7.4)
         required: false
         type: string
 
@@ -42,7 +42,7 @@ env:
   KUBE_VM_BUILDER_REF: ${{ inputs.kube_vm_builder_ref || vars.KUBE_VM_BUILDER_REF || 'main' }}
   KUBE_VM_SWITCH_REF: ${{ inputs.kube_vm_switch_ref || vars.KUBE_VM_SWITCH_REF }}
   KUBE_VM_INIT_REF: ${{ inputs.kube_vm_init_ref || vars.KUBE_VM_INIT_REF || 'main' }}
-  KERNEL_VERSION: ${{ inputs.kernel_version || vars.KERNEL_VERSION || '7.3.6' }}
+  KERNEL_VERSION: ${{ inputs.kernel_version || vars.KERNEL_VERSION || '7.4' }}
   NFPM_VERSION: v2.49.2
 
 jobs:
@@ -231,7 +231,9 @@ jobs:
           JOBS: "2"
         run: |
           bash shirudo/build.sh build
-          (cd output && sha256sum --check SHA256SUMS)
+          bash shirudo/build.sh checksums
+          mv shirudo/shirudo-runtime.tar.gz output/
+          cp shirudo/SHA256SUMS output/shirudo-runtime.tar.gz.sha256
           echo "kube-vm-init $KUBE_VM_INIT_REPO@$(git rev-parse HEAD) kernel $KERNEL_VERSION" > output/SOURCES
 
       - name: Upload kube-vm-init assets
@@ -240,6 +242,10 @@ jobs:
           name: kube-vm-init
           path: |
             kube-vm-init/output/linux-${{ env.KERNEL_VERSION }}-amd64
+            kube-vm-init/output/linux-shirudo-amd64
+            kube-vm-init/output/initramfs-shirudo.cpio.gz
+            kube-vm-init/output/shirudo-runtime.tar.gz
+            kube-vm-init/output/shirudo-runtime.tar.gz.sha256
             kube-vm-init/output/initramfs-init.cpio.gz
             kube-vm-init/output/initramfs-busybox.cpio.gz
             kube-vm-init/output/initramfs.cpio.gz
@@ -287,6 +293,9 @@ jobs:
           fi
           cat artifacts/kube-vm/SOURCES artifacts/kube-vm-builder/SOURCES \
             artifacts/kube-vm-switch/SOURCES artifacts/kube-vm-init/SOURCES > SOURCES
+          mkdir -p dist
+          mv artifacts/kube-vm-init/shirudo-runtime.tar.gz{,.sha256} dist/
+          (cd dist && sha256sum --check shirudo-runtime.tar.gz.sha256)
           bash scripts/package-bundle.sh \
             --version "$version" \
             --component artifacts/kube-vm \
@@ -309,6 +318,8 @@ jobs:
           test -f /usr/local/lib/kube-vm-switch/switch.bpf.o
           sudo test -f /etc/kube-vm/config.json
           sudo test -f "/var/lib/kube-vm/kernels/linux-$KERNEL_VERSION-amd64"
+          sudo test -s /var/lib/kube-vm/kernels/linux-shirudo-amd64
+          sudo test -s /var/lib/kube-vm/ramdisks/initramfs-shirudo.cpio.gz
           sudo test -f /var/lib/kube-vm/ramdisks/initramfs.cpio.gz
           systemctl cat kube-vm.service kube-vm-builder.service kube-vm-switch.service kube-vm.target >/dev/null
           sudo bash install.sh --bundle dist/kube-vm-installer-linux-amd64.tar.gz --upgrade --force --no-start
@@ -319,6 +330,8 @@ jobs:
       - name: Smoke test .deb install, reinstall and purge
         run: |
           sudo KUBE_VM_NO_START=1 apt-get install -y ./dist/kube-vm-linux-amd64.deb
+          sudo test -s /var/lib/kube-vm/kernels/linux-shirudo-amd64
+          sudo test -s /var/lib/kube-vm/ramdisks/initramfs-shirudo.cpio.gz
           /usr/bin/kube-vm --help >/dev/null
           /usr/bin/kubevmctl --help >/dev/null
           /usr/bin/kube-vm-builder --help >/dev/null
@@ -363,11 +376,14 @@ jobs:
         run: |
           cd dist
           sha256sum --check kube-vm-installer-linux-amd64.tar.gz.sha256 \
+            shirudo-runtime.tar.gz.sha256 \
             kube-vm-linux-amd64.deb.sha256 kube-vm-linux-amd64.rpm.sha256
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag
           fi
           gh release upload "$TAG" \
+            shirudo-runtime.tar.gz \
+            shirudo-runtime.tar.gz.sha256 \
             kube-vm-installer-linux-amd64.tar.gz \
             kube-vm-installer-linux-amd64.tar.gz.sha256 \
             kube-vm-linux-amd64.deb \

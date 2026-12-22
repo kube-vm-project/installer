@@ -10,8 +10,16 @@ and its companion projects on Linux x86_64 (amd64) servers.
 | kube-vm | `kube-vm` (the server) and `kubevmctl` (the command-line client) |
 | [kube-vm-builder](https://github.com/kube-vm-project/kube-vm-builder) | `kube-vm-builder`, which builds and signs VM images from Docker images |
 | [kube-vm-switch](https://github.com/kube-vm-project/kube-vm-switch) | `kube-vm-switchd` (a layer-2 switch for VMs), `kube-vm-switchctl` and the `switch.bpf.o` BPF program |
-| [kube-vm-init](https://github.com/kube-vm-project/kube-vm-init) | The guest kernel and initramfs images |
+| [kube-vm-init](https://github.com/kube-vm-project/kube-vm-init) | Stock and Shirudo guest kernels and initramfs images |
 | systemd units | `kube-vm.service`, `kube-vm-builder.service`, `kube-vm-switch.service` and `kube-vm.target` |
+
+The install script and native packages include `kernels/linux-shirudo-amd64`
+and `ramdisks/initramfs-shirudo.cpio.gz` under `/var/lib/kube-vm` alongside
+the stock images. This does not change the default guest boot configuration.
+For Shirudo, download `shirudo-runtime.tar.gz` and `shirudo-runtime.tar.gz.sha256`
+from the **same installer release** and verify with
+`sha256sum --check shirudo-runtime.tar.gz.sha256`. The runtime is not installed
+on the host. See the [Shirudo setup guide](https://github.com/kube-vm-project/kube-vm-init/blob/main/shirudo/README.md).
 
 ## Before you start
 
@@ -118,7 +126,7 @@ The script:
 4. installs the systemd units into `/etc/systemd/system`;
 5. runs `kube-vm config init` if `/etc/kube-vm/config.json` does not exist
    (an existing configuration is never replaced);
-6. installs the guest kernel into `/var/lib/kube-vm/kernels` and the initramfs
+6. installs the guest kernels into `/var/lib/kube-vm/kernels` and the initramfs
    images into `/var/lib/kube-vm/ramdisks`;
 7. enables and starts `kube-vm.target`;
 8. keeps a copy of itself at `/usr/local/share/kube-vm-installer/install.sh`,
@@ -183,7 +191,7 @@ sudo bash /usr/local/share/kube-vm-installer/install.sh --uninstall --purge
 | `--systemd-dir DIR` | Install the systemd units into `DIR` instead of `/etc/systemd/system` |
 | `--no-start` | Do not enable, start or restart any services |
 | `--no-config` | Do not create a configuration file |
-| `--no-guest-assets` | Do not install the guest kernel and initramfs images |
+| `--no-guest-assets` | Skip both stock and Shirudo kernels and initramfs images |
 | `--guest-assets` | Install the guest images again after an earlier `--no-guest-assets` |
 
 To install on a server without internet access, download
@@ -231,7 +239,7 @@ other private `kube-vm-project` Go modules they depend on). The default
 Optional repository variables choose what is built. `KUBE_VM_REF`,
 `KUBE_VM_BUILDER_REF` and `KUBE_VM_INIT_REF` default to `main`.
 `KUBE_VM_SWITCH_REF` defaults to the `kube-vm-switch` repository's default
-branch. `KERNEL_VERSION` defaults to `7.3.6`. Manual runs can override each
+branch. `KERNEL_VERSION` defaults to `7.4`. Manual runs can override each
 of these variables.
 
 To publish a release, push a tag:

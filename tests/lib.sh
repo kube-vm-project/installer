@@ -35,7 +35,8 @@ EOF
         > "$w/switch/systemd/kube-vm-switch.service"
     echo bpf > "$w/switch/lib/kube-vm-switch/switch.bpf.o"
     echo "kernel $kernel" > "$w/init/linux-$kernel-amd64"
-    for r in initramfs.cpio.gz initramfs-init.cpio.gz initramfs-busybox.cpio.gz; do
+    for r in initramfs.cpio.gz initramfs-init.cpio.gz initramfs-busybox.cpio.gz \
+        linux-shirudo-amd64 initramfs-shirudo.cpio.gz shirudo-runtime.tar.gz; do
         echo "$r $version" > "$w/init/$r"
     done
     echo "kube-vm abc123" > "$w/SOURCES"
